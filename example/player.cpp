@@ -151,12 +151,16 @@ private:
                     mHandle.stop();
                 }
             }
+            if (msg.isBuffering()) {
+                auto percent = msg.toBuffering().percent;
+                ui.statusbar->showMessage(QString("Buffering %1").arg(percent));
+            }
         }
     }
 
     auto pollClock(nekoav::Pipeline::Ptr pipeline) -> ilias::Task<void> {
         while (true) {
-            co_await ilias::sleep(std::chrono::milliseconds{200});
+            co_await ilias::sleep(std::chrono::milliseconds{500});
             if (auto time = pipeline->position(); time && !mSliderPressing) {
                 auto s = std::chrono::duration_cast<std::chrono::milliseconds>(*time);
                 ui.progressSlider->setValue(s.count());

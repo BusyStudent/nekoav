@@ -7,6 +7,7 @@
 #include <ranges>
 #include <mutex>
 #include <set>
+#include <map>
 #include "log.hpp"
 
 namespace nekoav {
@@ -39,6 +40,7 @@ struct Pipeline::Impl final : public Clock { // Impl the ClockSource
 
     // State (MT-access)
     std::optional<std::set<Element::Ptr> > sinksNotEos; // Sink element, when all of them eos, pipeline eos, nullopt on not initialized
+    std::map<Element::Ptr, int>            bufferingMap; // Buffering progress per queue
     std::mutex                             mutex; // Used to protect the state
 };
 
@@ -75,6 +77,7 @@ auto Pipeline::sendEvent(Event event) -> IoTask<void> {
         NEKOAV_INFO("[Pipeline] '{}' seek begin", name());
         std::lock_guard locker{d->mutex};
         d->sinksNotEos = std::nullopt;
+        d->bufferingMap.clear();
     }
     co_return co_await Bin::sendEvent(std::move(event));
 }
@@ -168,6 +171,11 @@ auto Pipeline::onStop() -> IoTask<void> {
     mClocks.clear();
     mMasterClock.store({});
     setClock({});
+
+    // Clear the cached state
+    std::lock_guard locker{d->mutex};
+    d->sinksNotEos = std::nullopt;
+    d->bufferingMap.clear();
     co_return res;
 }
 
@@ -195,6 +203,30 @@ auto Pipeline::onChildMessage(Message message) -> void {
         NEKOAV_INFO("[Pipeline] '{}' all sinks received EOS, send EOS to bus", name());
         auto _ =  d->messageSender.trySend(Message::Eos {
             .element = shared_from_this()
+        });
+        return;
+    }
+
+    // Aggregate buffering progress across all queues
+    if (message.isBuffering()) {
+        auto [element, percent] = message.toBuffering();
+        std::lock_guard locker{d->mutex};
+
+        d->bufferingMap[element] = percent;
+
+        // Calculate the minimum percent across all active buffering elements
+        int minPercent = 100;
+        for (const auto &[elem, p] : d->bufferingMap) {
+            minPercent = std::min(minPercent, p);
+        }
+
+        if (minPercent >= 100) {
+            d->bufferingMap.clear();
+        }
+
+        auto _ = d->messageSender.trySend(Message::Buffering {
+            .element = shared_from_this(),
+            .percent = minPercent,
         });
         return;
     }

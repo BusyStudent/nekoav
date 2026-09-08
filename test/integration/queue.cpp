@@ -22,6 +22,7 @@ ILIAS_TEST(QueueIntegrationTest, SendSample) {
     auto bin = std::make_shared<Bin>("bin");
     auto source = std::make_shared<ProbeElement>(ElementType::Source, "source");
     auto queue = std::make_shared<Queue>("queue");
+    queue->setTargetDuration(0s); // Test direct FIFO passing without buffering delay
     auto sink = std::make_shared<ProbeElement>(ElementType::Sink, "sink");
 
     bin->addElements(source, queue, sink);
@@ -46,6 +47,37 @@ ILIAS_TEST(QueueIntegrationTest, SendSample) {
         EXPECT_EQ(samples[1].pts, 2ms);
         EXPECT_EQ(samples[2].pts, 3ms);
     }
+
+    EXPECT_TRUE(co_await bin->setState(State::Null));
+    co_return;
+}
+
+ILIAS_TEST(QueueIntegrationTest, Buffering) {
+    auto bin = std::make_shared<Bin>("bin");
+    auto source = std::make_shared<ProbeElement>(ElementType::Source, "source");
+    auto queue = std::make_shared<Queue>("queue");
+    queue->setTargetDuration(100ms); // Target 100ms buffering
+    auto sink = std::make_shared<ProbeElement>(ElementType::Sink, "sink");
+
+    bin->addElements(source, queue, sink);
+    EXPECT_TRUE(linkChain(*source, *queue, *sink));
+    EXPECT_TRUE(co_await bin->setState(State::Running));
+
+    // Push 2 samples (total duration 50ms < 100ms target)
+    EXPECT_TRUE(co_await source->push(makePacketSample(0ms)));
+    EXPECT_TRUE(co_await source->push(makePacketSample(50ms)));
+
+    // Should NOT have pushed yet (waiting for 100ms buffer)
+    auto early = co_await ilias::timeout(sink->waitForSamples(2), 50ms);
+    EXPECT_FALSE(early);
+
+    // Push the 3rd sample reaching 100ms duration
+    EXPECT_TRUE(co_await source->push(makePacketSample(100ms)));
+
+    // Now buffering threshold is reached, all samples should drain to sink
+    auto completed = co_await ilias::timeout(sink->waitForSamples(3), 2s);
+    EXPECT_TRUE(completed);
+    EXPECT_EQ(sink->samples().size(), 3);
 
     EXPECT_TRUE(co_await bin->setState(State::Null));
     co_return;

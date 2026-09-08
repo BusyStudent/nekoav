@@ -319,9 +319,6 @@ auto UrlSource::doSeek() -> IoTask<void> {
         co_return Err(error::fromFFmpeg(res));
     }
 
-    // Notify the pipeline that seek begin
-    postMessage(Message::SeekBegin {});
-    
     // Notify all the downstream that flush the buffer
     for (auto &pad : outputs()) {
         auto _ = co_await pad.pushEvent(Event::FlushBegin{});
@@ -341,8 +338,6 @@ auto UrlSource::doSeek() -> IoTask<void> {
         });
     }
 
-    // Notify the pipeline that seek done
-    postMessage(Message::SeekEnd {});
     NEKOAV_INFO("[UrlSource] '{}' seek done", name());
     co_return {};
 }

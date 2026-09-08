@@ -176,10 +176,12 @@ public:
     // Setter
     auto setPts(std::optional<Timestamp> pts) -> void;
     auto setDts(std::optional<Timestamp> dts) -> void;
+    auto setDuration(std::optional<Duration> duration) -> void;
 
     // Getters for AVFrame fields
     auto pts() const -> std::optional<Timestamp>;
     auto dts() const -> std::optional<Timestamp>;
+    auto duration() const -> std::optional<Duration>;
     auto data() const -> std::span<std::byte>;
     auto isKeyFrame() const -> bool;
 
@@ -232,11 +234,17 @@ public:
     // Get the decoding timestamp (based on timeBase)
     auto dts() const -> std::optional<Timestamp>;
 
+    // Get the duration (based on timeBase)
+    auto duration() const -> std::optional<Duration>;
+
     // Set the presentation timestamp (based on timeBase)
     auto setPts(std::optional<Timestamp> pts) -> void;
 
     // Set the decoding timestamp (based on timeBase)
     auto setDts(std::optional<Timestamp> dts) -> void;
+
+    // Set the duration (based on timeBase)
+    auto setDuration(std::optional<Duration> duration) -> void;
 
     // Clone
     auto clone() const -> Sample;
@@ -280,6 +288,14 @@ inline auto Sample::dts() const -> std::optional<Timestamp> {
     return std::visit(visitor, mStorage);
 }
 
+inline auto Sample::duration() const -> std::optional<Duration> {
+    const auto visitor = Overloads {
+        [](const Frame &frame) { return frame.duration(); },
+        [](const Packet &packet) { return packet.duration(); },
+    };
+    return std::visit(visitor, mStorage);
+}
+
 inline auto Sample::setPts(std::optional<Timestamp> pts) -> void {
     const auto visitor = Overloads {
         [&](Frame &frame) { frame.setPts(pts); },
@@ -292,6 +308,14 @@ inline auto Sample::setDts(std::optional<Timestamp> dts) -> void {
     const auto visitor = Overloads {
         [&](Frame &frame) { frame.setDts(dts); },
         [&](Packet &packet) { packet.setDts(dts); },
+    };
+    std::visit(visitor, mStorage);
+}
+
+inline auto Sample::setDuration(std::optional<Duration> duration) -> void {
+    const auto visitor = Overloads {
+        [&](Frame &frame) { frame.setDuration(duration); },
+        [&](Packet &packet) { packet.setDuration(duration); },
     };
     std::visit(visitor, mStorage);
 }

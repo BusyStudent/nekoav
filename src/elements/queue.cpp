@@ -1,16 +1,25 @@
 #include <nekoav/elements/queue.hpp>
+#include <nekoav/message.hpp>
 #include <nekoav/error.hpp>
 #include <ilias/task.hpp>
 #include <ilias/sync.hpp>
+#include <algorithm>
 #include <deque>
 #include "log.hpp"
 
 namespace nekoav {
 
+using namespace std::chrono_literals;
+
 struct Queue::Impl {
     // Data
     std::deque<std::variant<Sample, Event> > queue;
-    size_t queueCapacity = 100;
+    size_t   queueCapacity = 100; // Maximum capacity
+    size_t   samplesCount = 0; // The number of samples in the queue
+    Duration samplesDuration; // The duration of the samples in the queue
+
+    // Buffering controls
+    BufferingPolicy policy = BufferingPolicy::Duration{2s};
 
     // Sync
     ilias::Event queueHasSpace {ilias::Event::AutoClear};
@@ -19,30 +28,39 @@ struct Queue::Impl {
 
     ilias::WaitHandle<void> pullWorker;
 
-    // Pads
-    Pad *in = nullptr;
-    Pad *out = nullptr;
+    // Queue utils, for ensure the queue state
+    auto queueClear() -> void {
+        samplesCount = 0;
+        samplesDuration = 0ms;
+        queue.clear();
+    }
 };
 
-Queue::Queue(std::string_view name) : Transform(name), d(std::make_unique<Impl>()) {
-    
-    auto &in = createInputPad("in");
-    auto &out = createOutputPad("out");
-
+Queue::Queue(std::string_view name) : 
+    Transform(name),
+    d(std::make_unique<Impl>()),
+    mInput(createInputPad("in")),
+    mOutput(createOutputPad("out"))
+{
     // Set capacity
-    in.mutableCaps().insertOrAssign(Caps::Any, Value::Any{});
-    out.mutableCaps().insertOrAssign(Caps::Any, Value::Any{});
+    mInput.mutableCaps().insertOrAssign(Caps::Any, Value::Any{});
+    mOutput.mutableCaps().insertOrAssign(Caps::Any, Value::Any{});
 
     // Bind it
-    in.setPushCallback<&Queue::onPadPush>(this);
-    in.setEventCallback<&Queue::onPadEvent>(this);
-
-    d->in = &in;
-    d->out = &out;
+    mInput.setPushCallback<&Queue::onPadPush>(this);
+    mInput.setEventCallback<&Queue::onPadEvent>(this);
 }
 
 Queue::~Queue() {
     assert(!d->pullWorker); // Must be waited
+}
+
+auto Queue::setCapacity(size_t capacity) -> void {
+    d->queueCapacity = capacity;
+}
+
+auto Queue::capacity() const -> size_t {
+    return d->queueCapacity;
 }
 
 auto Queue::onRun() -> IoTask<void> {
@@ -62,16 +80,20 @@ auto Queue::onPadPush(Pad &, Sample sample) -> IoTask<void> {
     while (d->queue.size() >= d->queueCapacity) { // Wait for space
         co_await d->queueHasSpace;
     }
+    // Add the state
+    d->samplesCount += 1;
+    d->samplesDuration += sample.duration().value_or(0ms);
+
+    // Push it
     d->queue.emplace_back(std::move(sample));
     d->queueHasItem.set();
     co_return {};
 }
 
 auto Queue::onPadEvent(Pad &, Event event) -> IoTask<void> {
-    // TODO: Maybe we need mutex with push?
     if (event.isFlushBegin()) {
         NEKOAV_INFO("[Queue] '{}' flush begin", name());
-        d->queue.clear();
+        d->queueClear();
     }
     if (event.isFlushEnd()) {
         NEKOAV_INFO("[Queue] '{}' flush end", name());
@@ -88,12 +110,12 @@ auto Queue::onPadEvent(Pad &, Event event) -> IoTask<void> {
         co_return {};
     }
     else {
-        co_return co_await d->out->pushEvent(event); 
+        co_return co_await mOutput.pushEvent(event); 
     }
 }
 
 auto Queue::onStop() -> IoTask<void> {
-    d->queue.clear();
+    d->queueClear();
     d->queueHasSpace.set();
     co_return {};
 }
@@ -120,7 +142,15 @@ auto Queue::doPull() -> Task<void> {
 
         // Push it to the pad
         if (auto sample = std::get_if<Sample>(&item); sample) {
-            if (auto res = co_await d->out->push(std::move(*sample)); !res && res != Err(Error::Flushing)) {
+            assert(d->samplesCount != 0);
+            // Manage the state...
+            d->samplesCount -= 1;
+            d->samplesDuration -= sample->duration().value_or(0ms);
+            d->samplesDuration = std::max(d->samplesDuration, Duration{0ms}); // Duration can't < 0
+
+            // NEKOAV_INFO("[Queue] '{}', count {}, duration {}", name(), d->samplesCount, d->samplesDuration);
+
+            if (auto res = co_await mOutput.push(std::move(*sample)); !res && res != Err(Error::Flushing)) {
                 NEKOAV_INFO("[Queue] '{}' failed to push sample to the pad => {}", name(), res.error().message());
                 setErrorState(res.error());
                 co_return;
@@ -128,7 +158,7 @@ auto Queue::doPull() -> Task<void> {
         }
         else {
             auto &event = std::get<Event>(item);
-            if (auto res = co_await d->out->pushEvent(event); !res && res != Err(Error::Flushing)) {
+            if (auto res = co_await mOutput.pushEvent(event); !res && res != Err(Error::Flushing)) {
                 NEKOAV_INFO("[Queue] '{}' failed to push event to the pad => {}", name(), res.error().message());
                 setErrorState(res.error());
                 co_return;
@@ -136,6 +166,5 @@ auto Queue::doPull() -> Task<void> {
         }
     }
 }
-
 
 } // namespace nekoav

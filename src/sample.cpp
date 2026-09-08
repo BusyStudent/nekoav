@@ -142,6 +142,15 @@ auto Packet::setDts(std::optional<Timestamp> dts) -> void {
     }
 }
 
+auto Packet::setDuration(std::optional<Duration> duration) -> void {
+    if (duration) {
+        mPacket->duration = time::toFFmpeg(*duration, mTimeBase);
+    }
+    else {
+        mPacket->duration = 0;
+    }
+}
+
 // Getters
 auto Packet::pts() const -> std::optional<Timestamp> {
     if (mPacket->pts == AV_NOPTS_VALUE) {
@@ -155,6 +164,13 @@ auto Packet::dts() const -> std::optional<Timestamp> {
         return std::nullopt;
     }
     return time::fromFFmpeg(mPacket->dts, mTimeBase);
+}
+
+auto Packet::duration() const -> std::optional<Duration> {
+    if (mPacket->duration == 0) {
+        return std::nullopt;
+    }
+    return time::fromFFmpeg(mPacket->duration, mTimeBase);
 }
 
 auto Packet::data() const -> std::span<std::byte> {

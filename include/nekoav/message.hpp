@@ -48,16 +48,14 @@ public:
 };
 
 /**
- * @brief The pipeline begin to seek
+ * @brief The buffering message, queue is buffering
  * 
  */
-class SeekBeginMessage {};
-
-/**
- * @brief The pipeline finished seeking
- * 
- */
-class SeekEndMessage {};
+class BufferingMessage {
+public:
+    std::shared_ptr<Element> element; // Which element is buffering?
+    int percent = 0; // Buffering percent [0, 100]
+};
 
 /**
  * @brief The event class
@@ -67,10 +65,9 @@ class Message final {
 public:
     using Error       = ErrorMessage;
     using MediaLoaded = MediaLoadedMessage;
-    using SeekBegin   = SeekBeginMessage;
-    using SeekEnd     = SeekEndMessage;
     using Eos         = EosMessage;
-    using Storage = std::variant<Error, MediaLoaded, SeekBegin, SeekEnd, Eos>;
+    using Buffering   = BufferingMessage;
+    using Storage = std::variant<Error, MediaLoaded, Eos, Buffering>;
 
     Message(const Message &) = default;
     Message(Message &&) = default;
@@ -82,13 +79,13 @@ public:
 
     auto isError() const noexcept { return std::holds_alternative<Error>(mStorage); }
     auto isMediaLoaded() const noexcept { return std::holds_alternative<MediaLoaded>(mStorage); }
-    auto isSeekBegin() const noexcept { return std::holds_alternative<SeekBegin>(mStorage); }
-    auto isSeekEnd() const noexcept { return std::holds_alternative<SeekEnd>(mStorage); }
     auto isEos() const noexcept { return std::holds_alternative<Eos>(mStorage); }
+    auto isBuffering() const noexcept { return std::holds_alternative<Buffering>(mStorage); }
 
     auto toError() const noexcept { return std::get<Error>(mStorage); }
     auto toMediaLoaded() const noexcept { return std::get<MediaLoaded>(mStorage); }
     auto toEos() const noexcept { return std::get<Eos>(mStorage); }
+    auto toBuffering() const noexcept { return std::get<Buffering>(mStorage); }
 
     // Get the timestamp when the message was created
     auto timestamp() const noexcept { return mTimestamp; }
