@@ -1,5 +1,9 @@
 # Test media fixtures
 
+`video_1frame.ppm` is a 2x2 binary PPM image containing one video frame and no
+audio stream. The PlayBin prepare-failure regression uses it without needing an
+audio device, GPU, or window system.
+
 `av_1s.mkv` is a one-second, 64x64 Matroska fixture with MPEG-4 video and
 mono PCM audio. It is intentionally small and uses codecs built into FFmpeg so
 the default integration suite is deterministic and does not need the network,

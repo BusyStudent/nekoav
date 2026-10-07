@@ -37,6 +37,11 @@ add_nekoav_test_target("test_integration", "integration", 30)
 target("test_integration")
     add_packages("ffmpeg")
     add_files("integration/*.cpp")
+    remove_files("integration/playbin.cpp")
+
+add_nekoav_test_target("test_integration_playbin", "integration", 30)
+target("test_integration_playbin")
+    add_files("integration/playbin.cpp")
 
 if has_config("network_tests") then
     add_nekoav_test_target("test_network", "network", 90)

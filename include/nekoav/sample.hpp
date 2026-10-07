@@ -85,7 +85,7 @@ protected:
     static auto clone(AVFrame *ptr) -> AVFrame *;
 
     struct Deleter {
-        auto operator()(AVFrame *ptr) { free(ptr); }
+        auto operator()(AVFrame *ptr) -> void { free(ptr); }
     };
 
     std::unique_ptr<AVFrame, Deleter> mFrame; // Placeholder for AVFrame*
@@ -205,7 +205,7 @@ private:
     static auto free(AVPacket *ptr) -> void;
 
     struct Deleter {
-        auto operator()(AVPacket *ptr) { free(ptr); }
+        auto operator()(AVPacket *ptr) -> void { free(ptr); }
     };
 
     std::unique_ptr<AVPacket, Deleter> mPacket; // Placeholder for AVPacket*

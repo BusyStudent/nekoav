@@ -10,7 +10,6 @@
  */
 #pragma once
 
-#include <nekoav/element.hpp>
 #include <nekoav/context.hpp>
 #include <memory>
 
@@ -18,8 +17,9 @@ namespace nekoav {
 
 class NEKOAV_API Player {
 public:
-    Player(Player &&) = default;
+    Player(Player &&) = delete;
     Player();
+    ~Player();
 private:
     struct Impl;
 

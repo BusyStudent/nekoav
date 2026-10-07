@@ -11,12 +11,19 @@ xmake test
 | Group | Binary | Timeout | Needs |
 |-------|--------|---------|--------|
 | `unit` | `test_unit_core`, `test_unit_runtime` | 10s | gtest; core also needs FFmpeg |
-| `integration` | `test_integration` | 30s | FFmpeg + `fixtures/av_1s.mkv` |
+| `integration` | `test_integration`, `test_integration_playbin` | 30s | FFmpeg + repository fixtures |
 | `network` | `test_network` | 90s | public HTTPS (opt-in) |
 
 ```sh
 xmake test -g unit
 xmake test -g integration
+```
+
+Run the PlayBin prepare-failure regression independently:
+
+```sh
+xmake build test_integration_playbin
+xmake run test_integration_playbin
 ```
 
 ## What each layer checks

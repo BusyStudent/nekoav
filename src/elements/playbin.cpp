@@ -82,19 +82,16 @@ auto PlayBin::onPrepare() -> IoTask<void> {
             NEKOAV_ERROR("[PlayBin] '{}' No audio or video stream found", name());
             co_return Err(Error::NoStream);
         }
-        // Done
+        // Keep preparation inside the cleanup scope until every child is ready.
+        ILIAS_CO_TRYV(co_await Bin::onPrepare());
+        assert(impl->source->state() == State::Paused);
+
+        // Commit the runtime only after preparation succeeds.
         d.swap(impl);
         co_return {};
     };
-    
-    if (auto res = co_await (main() | ilias::finally(handler)); !res) {
-        co_return res;
-    }
-    // Sync the state here (need check)
-    if (auto res = co_await Bin::onPrepare(); !res) {
-        co_return res;
-    }
-    assert(d->source->state() == State::Paused);
+
+    ILIAS_CO_TRYV(co_await (main() | ilias::finally(handler)));
     co_return {};
 }
 
