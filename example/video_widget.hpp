@@ -5,6 +5,8 @@
 #include <QRhiWidget>
 #include <QPointer>
 #include <QWidget>
+#include <QFile>
+
 #include <mutex>
 #include <rhi/qrhi.h>
 

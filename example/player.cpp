@@ -14,6 +14,9 @@
 #include <QInputDialog>
 #include <QKeyEvent>
 #include <QDebug>
+#include <QMimeData>
+#include <QMimeDatabase>
+
 #include "ui_player.h"
 
 #if defined(_MSC_VER)
@@ -26,14 +29,14 @@ class Player final : public QMainWindow {
 public:
     Player() {
         ui.setupUi(this);
-
+        setAcceptDrops(true);
         // When the open clicked
         connect(ui.actionOpen, &QAction::triggered, [this] {
             auto file = QFileDialog::getOpenFileName(this, "Open media", "", "Media Files (*.mp4 *.mkv *.avi *.mp3 *.flac)");
             if (file.isEmpty()) {
                 return;
             }
-            play(file);
+            ui.videoListWidget->addVideo(file, true);
         });
 
         connect(ui.actionOpenURL, &QAction::triggered, [this] {
@@ -41,7 +44,7 @@ public:
             if (file.isEmpty()) {
                 return;
             }
-            play(file);
+            ui.videoListWidget->addVideo(file, true);
         });
 
         // When the play button clicked
@@ -76,6 +79,18 @@ public:
                 .timestamp = std::chrono::milliseconds {value}
             }).wait();
         });
+
+        connect(ui.videoListWidget, &VideoListView::currentVideoChanged, [this](const QString &video_path) {
+            if (video_path.isEmpty()) {
+                if (mHandle) {
+                    mHandle.stop();
+                    mHandle.wait();
+                }
+            } else {
+                std::println("Video selected: {}", video_path.toStdString());
+                play(video_path);
+            }
+        });
     }
 
     ~Player() {
@@ -95,6 +110,48 @@ protected:
             }
         }
     }
+
+    auto dragEnterEvent(QDragEnterEvent *event) -> void override {
+        if (event->mimeData()->hasUrls()) {
+            QStringList filePaths;
+            for (const QUrl &url : event->mimeData()->urls()) {
+                if (url.isLocalFile()) {
+                    filePaths << url.toLocalFile();
+                }
+            }
+            for (const QString &path : filePaths) {
+                std::println("Drag enter {}", path.toStdString());
+                QMimeDatabase db;
+                QMimeType mime = db.mimeTypeForFile(path);
+                if (mime.isValid() && mime.name().startsWith("video/")) {
+                    event->acceptProposedAction();
+                    return;
+                }
+            }
+        }
+        event->ignore();
+    }
+
+    auto dropEvent(QDropEvent *event) -> void override {
+        if (event->mimeData()->hasUrls()) {
+            QStringList filePaths;
+            for (const QUrl &url : event->mimeData()->urls()) {
+                if (url.isLocalFile()) {
+                    filePaths << url.toLocalFile();
+                }
+            }
+            for (const QString &path : filePaths) {
+                std::println("Drag drop {}", path.toStdString());
+                QMimeDatabase db;
+                QMimeType mime = db.mimeTypeForFile(path);
+                if (mime.isValid() && mime.name().startsWith("video/")) {
+                    ui.videoListWidget->addVideo(path);
+                }
+            }
+        }    
+        event->acceptProposedAction();
+    }
+
 private:
     auto play(QString url) -> void {
         if (mHandle) {
@@ -120,6 +177,7 @@ private:
                 auto _ = co_await pipeline->setState(nekoav::State::Null); 
                 ui.playButton->setText("Play");
                 ui.statusbar->showMessage("Stopped");
+                ui.videoListWidget->videoPlayed(url);
             }
         );
     }
