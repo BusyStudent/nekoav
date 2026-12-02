@@ -88,7 +88,7 @@
        </property>
        <layout class="QVBoxLayout" name="verticalLayout">
         <property name="spacing">
-         <number>0</number>
+         <number>3</number>
         </property>
         <property name="leftMargin">
          <number>0</number>
@@ -110,28 +110,92 @@
             <verstretch>0</verstretch>
            </sizepolicy>
           </property>
+          <layout class="QVBoxLayout" name="verticalLayout_3">
+           <item>
+            <spacer name="verticalSpacer">
+             <property name="orientation">
+              <enum>Qt::Vertical</enum>
+             </property>
+             <property name="sizeHint" stdset="0">
+              <size>
+               <width>20</width>
+               <height>40</height>
+              </size>
+             </property>
+            </spacer>
+           </item>
+          </layout>
          </widget>
         </item>
         <item>
-         <layout class="QHBoxLayout" name="horizontalLayout">
-          <property name="spacing">
-           <number>0</number>
-          </property>
-          <item>
-           <widget class="QPushButton" name="playButton">
-            <property name="text">
-             <string>Play</string>
-            </property>
-           </widget>
-          </item>
-          <item>
-           <widget class="QSlider" name="progressSlider">
-            <property name="orientation">
-             <enum>Qt::Horizontal</enum>
-            </property>
-           </widget>
-          </item>
-         </layout>
+         <widget class="QWidget" name="controlBar" native="true">
+          <layout class="QHBoxLayout" name="horizontalLayout">
+           <property name="spacing">
+            <number>6</number>
+           </property>
+           <item>
+            <widget class="QPushButton" name="playButton">
+             <property name="styleSheet">
+              <string notr="true">QPushButton {
+    background-color: transparent;
+    border: none;
+    outline: none;
+    border-radius: 6px;
+    padding: 8px 16px; /* 上下8像素，左右16像素，把框撑大 */
+    color: white;      /* 如果你有文字，设为白色 */
+}
+
+/* 悬停时：深蓝色半透明，既明显又不会完全遮挡背景 */
+QPushButton:hover {
+    background-color: rgba(0, 120, 215, 180); /* 180 是透明度，0-255 */
+}
+
+/* 按下时：完全不透明的纯蓝色，给出强烈的点击反馈 */
+QPushButton:pressed {
+    background-color: rgba(0, 90, 180, 255); 
+}</string>
+             </property>
+             <property name="text">
+              <string/>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <widget class="QSlider" name="progressSlider">
+             <property name="orientation">
+              <enum>Qt::Horizontal</enum>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <widget class="QPushButton" name="minmaxButton">
+             <property name="styleSheet">
+              <string notr="true">QPushButton {
+    background-color: transparent;
+    border: none;
+    outline: none;
+    border-radius: 6px;
+    padding: 8px 16px; /* 上下8像素，左右16像素，把框撑大 */
+    color: white;      /* 如果你有文字，设为白色 */
+}
+
+/* 悬停时：深蓝色半透明，既明显又不会完全遮挡背景 */
+QPushButton:hover {
+    background-color: rgba(0, 120, 215, 180); /* 180 是透明度，0-255 */
+}
+
+/* 按下时：完全不透明的纯蓝色，给出强烈的点击反馈 */
+QPushButton:pressed {
+    background-color: rgba(0, 90, 180, 255); 
+}</string>
+             </property>
+             <property name="text">
+              <string/>
+             </property>
+            </widget>
+           </item>
+          </layout>
+         </widget>
         </item>
        </layout>
       </widget>
@@ -155,7 +219,16 @@
     <addaction name="actionOpen"/>
     <addaction name="actionOpenURL"/>
    </widget>
+   <widget class="QMenu" name="menuSettings">
+    <property name="title">
+     <string>Settings</string>
+    </property>
+    <addaction name="actionAutoPlay"/>
+    <addaction name="actionLoopPlay"/>
+    <addaction name="actionRepeatPlay"/>
+   </widget>
    <addaction name="menuFile"/>
+   <addaction name="menuSettings"/>
   </widget>
   <widget class="QStatusBar" name="statusbar"/>
   <action name="actionOpen">
@@ -166,6 +239,30 @@
   <action name="actionOpenURL">
    <property name="text">
     <string>OpenURL</string>
+   </property>
+  </action>
+  <action name="actionLoopPlay">
+   <property name="checkable">
+    <bool>true</bool>
+   </property>
+   <property name="text">
+    <string>列表播放</string>
+   </property>
+  </action>
+  <action name="actionAutoPlay">
+   <property name="checkable">
+    <bool>true</bool>
+   </property>
+   <property name="text">
+    <string>自动开播</string>
+   </property>
+  </action>
+  <action name="actionRepeatPlay">
+   <property name="checkable">
+    <bool>true</bool>
+   </property>
+   <property name="text">
+    <string>循环播放</string>
    </property>
   </action>
  </widget>

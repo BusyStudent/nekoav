@@ -142,6 +142,10 @@ public:
         mVideoPathMap[info.fileName()] = video;
         if (autoPlay) {
             setCurrentVideo(info.fileName());
+            return;
+        }
+        if (mAutoPlay && !mPlayingItem) {
+            setCurrentVideo(info.fileName());
         }
     }
 
@@ -149,7 +153,10 @@ public:
         clear();
         mPlayingItem = nullptr;
         mVideoPathMap.clear();
-        Q_EMIT currentVideoChanged("");
+        if (!mIsInPlayRequest) {
+            mIsInPlayRequest = true;
+            Q_EMIT currentVideoChanged("");
+        }
     }
 
     void setCurrentVideo(const QString &video) {
@@ -157,7 +164,10 @@ public:
         auto it = mVideoPathMap.find(video);
         if (it != mVideoPathMap.end()) {
             // emit currentVideoChanged signal to notice video player
-            Q_EMIT currentVideoChanged(it.value());
+            if (!mIsInPlayRequest) {
+                mIsInPlayRequest = true;
+                Q_EMIT currentVideoChanged(it.value());
+            }
         }
         // select current video in list view
         if (mPlayingItem) { 
@@ -184,56 +194,45 @@ public:
         return mPlayingItem ? mPlayingItem->text() : "";
     }
 
+    auto setAutoPlay(bool autoPlay) -> void     { mAutoPlay = autoPlay; }
+    auto autoPlay() const -> bool               { return mAutoPlay; }
+    auto setLoopPlay(bool loopPlay) -> void     { mLoopPlay = loopPlay; }
+    auto loopPlay() const -> bool               { return mLoopPlay; }
+    auto setRepeatPlay(bool repeatPlay) -> void { mRepeatPlay = repeatPlay; }
+    auto repeatPlay() const -> bool             { return mRepeatPlay; }
+
 Q_SIGNALS:
     void currentVideoChanged(const QString &video_path);
 
 public Q_SLOTS:
-    void setAutoPlay(bool autoPlay) {
-        mAutoPlay = autoPlay;
-    }
 
     void videoPlayResult(const QString &video_path, bool success) {
         QFileInfo info(video_path);
         auto fileName = info.fileName();
-        if (!success) {
-            std::println("Failed to play video: {}", video_path.toStdString());
-            if (mPlayingItem && mPlayingItem->text() == fileName) {
+        mIsInPlayRequest = false;
+        if (mPlayingItem && (mPlayingItem->text() == fileName || fileName.isEmpty())) {
+            if (success) {
+                std::println("Video play success: {}", video_path.toStdString());
+                mPlayingItem->setData(VideoRoles::IsPlaying, true);
+                mPlayingItem->setData(VideoRoles::MediaState, int(MediaState::Normal));
+            } else {
+                std::println("Failed to play video: {}", video_path.toStdString());
                 mPlayingItem->setData(VideoRoles::IsPlaying, false);
                 mPlayingItem->setData(VideoRoles::MediaState, int(MediaState::Failed));
                 mPlayingItem->setToolTip("Failed to play video");
                 auto citem = mPlayingItem;
                 mPlayingItem = nullptr;
-                if (mAutoPlay) {
-                    auto nextIndex = this->indexFromItem(citem);
-                    if (!nextIndex.isValid()) {
-                        return;
-                    }
-                    nextIndex = nextIndex.sibling(nextIndex.row() + 1, nextIndex.column());
-                    if (!nextIndex.isValid()) {
-                        return;
-                    }
-                    setCurrentVideo(nextIndex.data(Qt::DisplayRole).toString());
-                }
+                playNextIfAuto(citem);
             }
         }
+        
     }
 
     void videoPlayed(const QString &video_path) {
-        if (mPlayingItem) {
+        if (mPlayingItem && !mIsInPlayRequest) {
+            std::println("videoPlayed: {}", video_path.toStdString());
             mPlayingItem->setData(VideoRoles::IsPlaying, false);
-            auto citem = mPlayingItem;
-            mPlayingItem = nullptr;
-            if (mAutoPlay) {
-                auto nextIndex = this->indexFromItem(citem);
-                if (!nextIndex.isValid()) {
-                    return;
-                }
-                nextIndex = nextIndex.sibling(nextIndex.row() + 1, nextIndex.column());
-                if (!nextIndex.isValid()) {
-                    return;
-                }
-                setCurrentVideo(nextIndex.data(Qt::DisplayRole).toString());
-            }
+            playNextIfAuto(mPlayingItem);
         }
     }
 
@@ -338,10 +337,37 @@ private:
         if (wasCurrent)  setCurrentItem(item);
     }
 
+    void playNextIfAuto(QListWidgetItem *citem) {
+        if (mAutoPlay && !mIsInPlayRequest) {
+            auto cIndex = this->indexFromItem(citem);
+            if (!cIndex.isValid()) {
+                return;
+            }
+            if (mRepeatPlay) {
+                setCurrentVideo(cIndex.data(Qt::DisplayRole).toString());
+                return;
+            }
+            auto nextIndex = cIndex.sibling(cIndex.row() + 1, cIndex.column());
+            if (!nextIndex.isValid() && !mLoopPlay) {
+                return;
+            }
+            if (!nextIndex.isValid()) {
+                nextIndex = cIndex.sibling(0, cIndex.column());
+            }
+            if (!nextIndex.isValid()) {
+                setCurrentVideo(cIndex.data(Qt::DisplayRole).toString());
+                return;
+            }
+            setCurrentVideo(nextIndex.data(Qt::DisplayRole).toString());
+        }
+    }
+
 private:
     QMap<QString, QString>  mVideoPathMap;
-    int                     mCurrentVideoIndex = -1;
     QListWidgetItem        *mPlayingItem = nullptr;
     QListWidgetItem        *mPressItem = nullptr;
     bool                    mAutoPlay = true;
+    bool                    mLoopPlay = true;
+    bool                    mRepeatPlay = false;
+    bool                    mIsInPlayRequest = false;
 };
