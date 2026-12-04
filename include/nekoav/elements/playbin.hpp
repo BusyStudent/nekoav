@@ -17,6 +17,8 @@ class VideoRenderer;
  */
 class NEKOAV_API PlayBin final : public Bin {
 public:
+    using Ptr = std::shared_ptr<PlayBin>;
+
     PlayBin(std::string_view name = {});
     ~PlayBin();
 

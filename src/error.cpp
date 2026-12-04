@@ -3,6 +3,8 @@
 
 namespace nekoav {
 
+namespace {
+
 class ErrorCategory final : public std::error_category {
 public:
     constexpr ErrorCategory() {}
@@ -57,6 +59,8 @@ auto ErrorCategory::message(int code) const -> std::string {
     }
     return std::string(array[code]);
 }
+
+} // namespace
 
 auto make_error_code(Error err) noexcept -> std::error_code {
     static constinit ErrorCategory category;

@@ -1,7 +1,4 @@
-#include <nekoav/elements/pipeline.hpp>
-#include <nekoav/elements/playbin.hpp>
-#include <nekoav/elements/video.hpp>
-#include <nekoav/element.hpp>
+#include <nekoav/player.hpp>
 #include <nekoav/event.hpp>
 #include <ilias/platform/qt.hpp>
 #include <ilias/console.hpp>
@@ -20,11 +17,9 @@
     #pragma comment(linker, "/SUBSYSTEM:CONSOLE")
 #endif
 
-using std::literals::operator""s;
-
-class Player final : public QMainWindow {
+class QPlayer final : public QMainWindow {
 public:
-    Player() {
+    QPlayer() {
         ui.setupUi(this);
 
         // When the open clicked
@@ -46,16 +41,12 @@ public:
 
         // When the play button clicked
         connect(ui.playButton, &QPushButton::clicked, [this] {
-            if (!mPipeline) {
-                QMessageBox::critical(this, "Error", "No media loaded");
-                return;
-            }
-            if (mPipeline->state() == nekoav::State::Running) {
-                mPipeline->setState(nekoav::State::Paused).wait();
+            if (mPlayer.state() == nekoav::State::Running) {
+                mPlayer.pause();
                 ui.playButton->setText("Play");
             }
             else {
-                mPipeline->setState(nekoav::State::Running).wait();
+                mPlayer.play();
                 ui.playButton->setText("Pause");
             }
         });
@@ -67,22 +58,20 @@ public:
 
         connect(ui.progressSlider, &QSlider::sliderReleased, [this]() {
             mSliderPressing = false;
-            if (!mPipeline) {
-                return;
-            }
             int value = ui.progressSlider->value();
             std::println("Slider to {}", value);
-            mPipeline->sendEvent(nekoav::Event::Seek {
-                .timestamp = std::chrono::milliseconds {value}
-            }).wait();
+            mPlayer.seek(std::chrono::milliseconds{value});
         });
+
+        // Config the player
+        mPlayer.setRenderer(ui.videoWidget->renderer());
+        mWorkers.spawn(pollClock());
+        mWorkers.spawn(watchMessage());
     }
 
-    ~Player() {
-        if (mHandle) {
-            mHandle.stop();
-            mHandle.wait();
-        }
+    ~QPlayer() {
+        ilias::blockingWait(mWorkers.shutdown());
+        ilias::blockingWait(mPlayer.shutdown());
     }
 protected:
     auto keyPressEvent(QKeyEvent *event) -> void override {
@@ -97,44 +86,13 @@ protected:
     }
 private:
     auto play(QString url) -> void {
-        if (mHandle) {
-            mHandle.stop();
-            mHandle.wait();
-        }
-        mHandle = ilias::spawn(mediaTask(url));
-    }
+        mPlayer.setUrl(url.toStdString());
+        mPlayer.play();
+    }    
 
-    auto mediaTask(QString url) -> ilias::Task<void> {
-        auto pipeline = std::make_shared<nekoav::Pipeline>();
-        auto playbin = std::make_shared<nekoav::PlayBin>("PlayBin");
-
-        // Prepare it
-        pipeline->addElement(playbin);
-        playbin->setUrl(url.toStdString());
-        playbin->setRenderer(ui.videoWidget->renderer());
-
-        // Then, start it
-        co_await ilias::finally(
-            ilias::whenAll(main(pipeline), watchMessage(pipeline), pollClock(pipeline)),
-            [&]() -> ilias::Task<void> { // Finally stop it
-                auto _ = co_await pipeline->setState(nekoav::State::Null); 
-                ui.playButton->setText("Play");
-                ui.statusbar->showMessage("Stopped");
-            }
-        );
-    }
-
-    auto main(nekoav::Pipeline::Ptr pipeline) -> ilias::Task<void> {
-        if (co_await pipeline->setState(nekoav::State::Running)) {
-            mPipeline = pipeline;
-            mPipeline->dumpInfo();
-            ui.playButton->setText("Pause");
-        }
-    }
-    
-    auto watchMessage(nekoav::Pipeline::Ptr pipeline) -> ilias::Task<void> {
+    auto watchMessage() -> ilias::Task<void> {
         while (true) {
-            auto msg = co_await pipeline->readMessage();
+            auto msg = co_await mPlayer.readMessage();
             if (msg.isMediaLoaded()) {
                 auto media = msg.toMediaLoaded();
                 auto startTime = std::chrono::duration_cast<std::chrono::milliseconds>(media.startTime);
@@ -147,9 +105,7 @@ private:
             }
             if (msg.isEos()) {
                 // Done
-                if (mHandle) {
-                    mHandle.stop();
-                }
+                mPlayer.stop();
             }
             if (msg.isBuffering()) {
                 auto percent = msg.toBuffering().percent;
@@ -158,10 +114,11 @@ private:
         }
     }
 
-    auto pollClock(nekoav::Pipeline::Ptr pipeline) -> ilias::Task<void> {
+    auto pollClock() -> ilias::Task<void> {
+        using namespace std::literals;
         while (true) {
-            co_await ilias::sleep(std::chrono::milliseconds{500});
-            if (auto time = pipeline->position(); time && !mSliderPressing) {
+            co_await ilias::sleep(500ms);
+            if (auto time = mPlayer.position(); time && !mSliderPressing) {
                 auto s = std::chrono::duration_cast<std::chrono::milliseconds>(*time);
                 ui.progressSlider->setValue(s.count());
             }
@@ -169,8 +126,8 @@ private:
     }
 
     Ui::MainWindow          ui;
-    ilias::WaitHandle<void> mHandle;
-    nekoav::Pipeline::Ptr   mPipeline;
+    ilias::TaskScope        mWorkers;
+    nekoav::Player          mPlayer;
     bool                    mSliderPressing = false;
 };
 
@@ -181,7 +138,7 @@ auto main(int argc, char** argv) -> int {
     ctxt.install();
     webui.install();
 
-    Player player;
+    QPlayer player;
     player.show();
     qDebug() << "ilias version: " << ILIAS_VERSION_STRING;
     return app.exec();

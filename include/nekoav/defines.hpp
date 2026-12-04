@@ -19,17 +19,17 @@
 #include <cassert>
 
 #if defined(_MSC_VER)
-    #define NEKOAV_EXPORT __declspec(dllexport)
-    #define NEKOAV_IMPORT __declspec(dllimport)
+    #define NEKOAV_DLL_EXPORT __declspec(dllexport)
+    #define NEKOAV_DLL_IMPORT __declspec(dllimport)
 #else
-    #define NEKOAV_EXPORT __attribute__((visibility("default")))
-    #define NEKOAV_IMPORT __attribute__((visibility("default")))
+    #define NEKOAV_DLL_EXPORT __attribute__((visibility("default")))
+    #define NEKOAV_DLL_IMPORT __attribute__((visibility("default")))
 #endif // _MSC_VER
 
 #if defined(_NEKOAV_SOURCE)
-    #define NEKOAV_API NEKOAV_EXPORT
+    #define NEKOAV_API NEKOAV_DLL_EXPORT
 #else
-    #define NEKOAV_API NEKOAV_IMPORT
+    #define NEKOAV_API NEKOAV_DLL_IMPORT
 #endif // _NEKOAV_SOURCE
 
 #define NEKOAV_FORMATTER_4(type)                                          \
@@ -55,6 +55,35 @@ using ilias::Err;
 // Time
 using Timestamp = std::chrono::nanoseconds;
 using Duration = std::chrono::nanoseconds;
+
+/**
+ * @brief Represents the state of an Element or Player.
+ * 
+ * @details This enum defines the lifecycle of an Element. The valid state transitions are as follows:
+ * 
+ *  - Null    -> Ready    (Initialize)
+ *  - Ready   -> Paused   (Prepare)
+ *  - Paused  -> Running  (Run)
+ *  - Running -> Paused   (Pause)
+ *  - Paused  -> Ready    (Stop)
+ *  - Ready   -> Null     (Teardown)
+ * 
+ */
+enum class State : uint8_t {
+    Null    = 0,
+    Ready   = 1,
+    Paused  = 2,
+    Running = 3,
+};
+
+enum class StateChange : uint8_t {
+    Initialize = 1,
+    Prepare    = 2,
+    Run        = 3,
+    Pause      = 4,
+    Stop       = 5,
+    Teardown   = 6,
+};
 
 // Rational, taken from ffmpeg
 struct Rational {

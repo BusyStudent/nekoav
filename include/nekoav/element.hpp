@@ -31,35 +31,6 @@ namespace nekoav {
 class Bin;
 
 /**
- * @brief Represents the state of an Element.
- * 
- * @details This enum defines the lifecycle of an Element. The valid state transitions are as follows:
- * 
- *  - Null    -> Ready    (Initialize)
- *  - Ready   -> Paused   (Prepare)
- *  - Paused  -> Running  (Run)
- *  - Running -> Paused   (Pause)
- *  - Paused  -> Ready    (Stop)
- *  - Ready   -> Null     (Teardown)
- * 
- */
-enum class State : uint8_t {
-    Null    = 0,
-    Ready   = 1,
-    Paused  = 2,
-    Running = 3,
-};
-
-enum class StateChange : uint8_t {
-    Initialize = 1,
-    Prepare    = 2,
-    Run        = 3,
-    Pause      = 4,
-    Stop       = 5,
-    Teardown   = 6,
-};
-
-/**
  * @brief The type of the Element
  * 
  */
