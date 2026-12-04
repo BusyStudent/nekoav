@@ -47,6 +47,7 @@
 namespace nekoav {
 
 // Re-import ilias types
+using ilias::Generator;
 using ilias::IoResult;
 using ilias::IoTask;
 using ilias::Task;

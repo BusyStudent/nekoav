@@ -190,3 +190,24 @@ struct std::formatter<nekoav::Event> {
         return event.visit(visitor);
     }
 };
+
+#ifndef __cpp_lib_format_ranges
+template <>
+struct std::formatter<std::vector<nekoav::Event>> {
+    constexpr auto parse(std::format_parse_context &ctxt) -> decltype(ctxt.begin()) {
+        return ctxt.begin();
+    }
+
+    template <typename FormatContext>
+    auto format(const std::vector<nekoav::Event> &events, FormatContext &ctxt) const {
+        auto it = std::format_to(ctxt.out(), "[");
+        auto first = true;
+        for (const auto &item : events) {
+            if (!first) it = std::format_to(it, ", ");
+            it = std::format_to(it, "{}", item);
+            first = false;
+        }
+        return std::format_to(it, "]");
+    }
+};
+#endif // __cpp_lib_format_ranges

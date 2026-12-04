@@ -59,10 +59,12 @@ Pipeline::~Pipeline() {
 
 }
 
-auto Pipeline::readMessage() -> Task<Message> {
+auto Pipeline::messages() -> Generator<Message> {
     // This recv should never fail because we only close it when destroy the Pipeline
-    auto msg = (co_await d->messageReceiver.recv()).value();
-    co_return msg;
+    while (true) {
+        auto msg = (co_await d->messageReceiver.recv()).value();
+        co_yield msg;
+    }
 }
 
 auto Pipeline::position() const -> std::optional<Timestamp> {

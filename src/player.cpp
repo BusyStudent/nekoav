@@ -29,6 +29,7 @@ struct Player::Impl {
     
     // Runtime State
     std::atomic<State> state{State::Null};
+    ilias::Event stateChanged{ilias::Event::AutoClear}; // Maybe we need add watch channel in ilias
 
     // Sync helper
     ilias::WaitHandle<void> worker;
@@ -37,7 +38,7 @@ struct Player::Impl {
     auto cmdWorker(ilias::mpsc::Receiver<PlayerCmd> cmdReceiver) -> Task<void>;
 };
 
-Player::Player() : d(std::make_unique<Impl>()) {
+Player::Player(Policy p) : d(std::make_unique<Impl>()) {
     // Prepare the elements
     d->pipeline = std::make_shared<Pipeline>();
     d->playbin = std::make_shared<PlayBin>();
@@ -46,7 +47,9 @@ Player::Player() : d(std::make_unique<Impl>()) {
     // Create unbound channel and start to work
     auto [sender, receiver] = ilias::mpsc::channel<PlayerCmd>();
     d->cmdSender = std::move(sender);
-    d->worker = ilias::spawn(d->cmdWorker(std::move(receiver)));
+    d->worker = ilias::spawn(
+        ilias::finally(d->cmdWorker(std::move(receiver)), d->pipeline->setState(State::Null))
+    );
 }
 
 Player::Player(Player &&)  = default;
@@ -95,8 +98,23 @@ auto Player::position() const -> std::optional<Timestamp> {
     return d->pipeline->position();
 }
 
-auto Player::readMessage() const -> Task<Message> {
-    return d->pipeline->readMessage();
+auto Player::messages() const -> Generator<Message> {
+    return d->pipeline->messages();
+}
+
+auto Player::positionChanged() const -> Generator<std::optional<Timestamp>> {
+    using namespace std::literals;
+    while (true) {
+        co_await ilias::sleep(500ms);
+        co_yield d->pipeline->position();
+    }
+}
+
+auto Player::stateChanged() const -> Generator<State> {
+    while (true) {
+        co_await d->stateChanged.wait();
+        co_yield d->state.load();
+    }
 }
 
 auto Player::setUrl(std::string_view url) -> void {
@@ -108,40 +126,38 @@ auto Player::setRenderer(std::shared_ptr<VideoRenderer> renderer) -> void {
 }
 
 auto Player::Impl::cmdWorker(ilias::mpsc::Receiver<PlayerCmd> cmdReceiver) -> Task<void> {
-    auto main = [&]() -> Task<void> {
-        while (auto cmdOption = co_await cmdReceiver.recv()) {
-            auto &cmd = *cmdOption;
-            
-            // Set state
-            if (auto state = std::get_if<State>(&cmd)) {
-                NEKOAV_INFO("[Player] set state to {}", *state);
-                auto _ = co_await ilias::unstoppable(pipeline->setState(*state));
-                this->state.store(*state);
-            }
-            else if (auto url = std::get_if<std::string>(&cmd)) {
-                auto cur = playbin->state();
-                auto _ = co_await ilias::unstoppable(pipeline->setState(State::Null));
-
-                NEKOAV_INFO("[Player] set url to {}", *url);
-                playbin->setUrl(*url);
-                _ = co_await ilias::unstoppable(pipeline->setState(cur));
-            }
-            else if (auto renderer = std::get_if<std::shared_ptr<VideoRenderer>>(&cmd)) {
-                playbin->setRenderer(*renderer);
-            }
-            else if (auto timestamp = std::get_if<Timestamp>(&cmd)) {
-                NEKOAV_INFO("[Player] seek to {}", *timestamp);
-                auto _ = co_await ilias::unstoppable(pipeline->sendEvent(SeekEvent {
-                    .timestamp = *timestamp
-                }));
-            }
-            else {
-                // TODO :
-                std::abort();
-            }
+    while (auto cmdOption = co_await cmdReceiver.recv()) {
+        auto &cmd = *cmdOption;
+        
+        // Set state
+        if (auto state = std::get_if<State>(&cmd)) {
+            NEKOAV_INFO("[Player] set state to {}", *state);
+            auto _ = co_await ilias::unstoppable(pipeline->setState(*state));
+            this->state.store(*state);
+            this->stateChanged.set();
         }
-    };
-    co_await ilias::finally(main(), pipeline->setState(State::Null));
+        else if (auto url = std::get_if<std::string>(&cmd)) {
+            auto cur = playbin->state();
+            auto _ = co_await ilias::unstoppable(pipeline->setState(State::Null));
+
+            NEKOAV_INFO("[Player] set url to {}", *url);
+            playbin->setUrl(*url);
+            _ = co_await ilias::unstoppable(pipeline->setState(cur));
+        }
+        else if (auto renderer = std::get_if<std::shared_ptr<VideoRenderer>>(&cmd)) {
+            playbin->setRenderer(*renderer);
+        }
+        else if (auto timestamp = std::get_if<Timestamp>(&cmd)) {
+            NEKOAV_INFO("[Player] seek to {}", *timestamp);
+            auto _ = co_await ilias::unstoppable(pipeline->sendEvent(SeekEvent {
+                .timestamp = *timestamp
+            }));
+        }
+        else {
+            // TODO :
+            std::abort();
+        }
+    }
 }
 
 } // namespace nekoav

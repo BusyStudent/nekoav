@@ -32,7 +32,7 @@ public:
      * 
      * @return Task<Message> 
      */
-    auto readMessage() -> Task<Message>;
+    auto messages() -> Generator<Message>;
 
     /**
      * @brief Get the current clock position of the pipeline

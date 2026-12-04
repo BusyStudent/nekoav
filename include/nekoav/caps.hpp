@@ -115,7 +115,9 @@ public:
     }
 
     // Compare
-    auto operator <=>(const Value &other) const noexcept = default;
+    auto operator <=>(const Value &other) const noexcept -> std::partial_ordering {
+        return mStorage <=> other.mStorage;
+    }
     auto operator =(const Value &other) -> Value & = default;
     auto operator =(Value &&other) -> Value & = default;
 

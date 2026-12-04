@@ -20,11 +20,16 @@ namespace nekoav {
 class VideoRenderer;
 class Message;
 
-// High level player class
-class NEKOAV_API Player {
+// High level player class, all method should be used at the thread which created the player
+class NEKOAV_API Player final {
 public:
+    enum Policy {
+        MultiThread,  //< The pipeline will be started in a new thread
+        SingleThread, //< The pipeline will be started in the current thread
+    };
+
+    explicit Player(Policy policy = MultiThread);
     Player(Player &&);
-    Player();
     ~Player();
 
     // Async shutdown, must call only once and after all tasks are done
@@ -40,7 +45,15 @@ public:
     auto state() const -> State;
     auto position() const -> std::optional<Timestamp>;
     auto duration() const -> std::optional<Duration>;
-    auto readMessage() const -> Task<Message>;
+
+    // Signals
+    auto messages() const -> Generator<Message>;
+    auto stateChanged() const -> Generator<State>;
+    auto positionChanged() const -> Generator<std::optional<Timestamp>>;
+
+    // Query config
+    auto url() const -> std::string_view;
+    auto renderer() const -> std::shared_ptr<VideoRenderer>;
 
     // Set current play url, it will stop playing if it is playing
     auto setUrl(std::string_view url) -> void;
